@@ -1,0 +1,1525 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>星際打字防禦戰 | Star Typing Defense</title>
+    <!-- 引入 Google Fonts 字體提升科幻街機質感 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+    <style>
+        /* =========================================
+           全域樣式與宇宙深空主題設定
+           ========================================= */
+        :root {
+            --bg-space: #060913;
+            --primary-cyan: #00f3ff;
+            --primary-blue: #3b82f6;
+            --accent-amber: #f59e0b;
+            --danger-red: #ef4444;
+            --success-green: #10b981;
+            --glass-bg: rgba(13, 21, 38, 0.82);
+            --glass-border: rgba(0, 243, 255, 0.3);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-space);
+            font-family: 'Noto Sans TC', sans-serif;
+            color: #ffffff;
+        }
+
+        /* 遊戲主畫布滿版自適應 */
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* 受傷紅色邊框閃爍特效層 */
+        #damageOverlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            box-shadow: inset 0 0 0 0 rgba(239, 68, 68, 0);
+            transition: box-shadow 0.15s ease-out;
+        }
+
+        #damageOverlay.flash {
+            box-shadow: inset 0 0 70px 25px rgba(239, 68, 68, 0.75);
+        }
+
+        /* =========================================
+           遊戲上方 HUD 狀態列
+           ========================================= */
+        #hud {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 14px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            z-index: 10;
+            pointer-events: none;
+            background: linear-gradient(180deg, rgba(6, 9, 19, 0.9) 0%, rgba(6, 9, 19, 0) 100%);
+        }
+
+        .hud-group {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            pointer-events: auto;
+        }
+
+        .hud-card {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(8px);
+            padding: 8px 16px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+        }
+
+        .hud-label {
+            font-size: 0.72rem;
+            color: #94a3b8;
+            letter-spacing: 0.05em;
+            font-weight: 700;
+        }
+
+        .hud-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: var(--primary-cyan);
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.5);
+        }
+
+        .hud-value.combo {
+            color: var(--accent-amber);
+            text-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+        }
+
+        /* 失誤容錯與護盾指示區 */
+        .mistake-panel {
+            background: var(--glass-bg);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            backdrop-filter: blur(8px);
+            padding: 8px 16px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+        }
+
+        .shields-container {
+            display: flex;
+            gap: 6px;
+        }
+
+        .shield-icon {
+            width: 24px;
+            height: 24px;
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .shield-icon.active {
+            color: #10b981;
+            filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.8));
+            transform: scale(1);
+        }
+
+        .shield-icon.lost {
+            color: #334155;
+            filter: none;
+            transform: scale(0.8);
+            opacity: 0.45;
+        }
+
+        .mistake-text-box {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .mistake-count {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #f87171;
+        }
+
+        .mistake-sub {
+            font-size: 0.7rem;
+            color: #cbd5e1;
+        }
+
+        /* 控制按鈕 (音效開關/暫停) */
+        .icon-btn {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            color: #e2e8f0;
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .icon-btn:hover {
+            background: rgba(0, 243, 255, 0.18);
+            border-color: var(--primary-cyan);
+            color: #ffffff;
+            transform: translateY(-2px);
+        }
+
+        /* =========================================
+           全螢幕覆蓋視窗 (開始畫面 / 結束畫面)
+           ========================================= */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(4, 7, 17, 0.78);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            padding: 16px;
+            transition: opacity 0.3s ease;
+        }
+
+        .modal-backdrop.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .modal-card {
+            background: linear-gradient(145deg, rgba(15, 23, 42, 0.95), rgba(9, 13, 26, 0.98));
+            border: 1px solid rgba(0, 243, 255, 0.35);
+            border-radius: 24px;
+            padding: 32px 28px;
+            max-width: 520px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), 0 0 30px rgba(0, 243, 255, 0.15);
+            animation: floatIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes floatIn {
+            from { opacity: 0; transform: translateY(20px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .game-badge {
+            display: inline-block;
+            background: rgba(0, 243, 255, 0.12);
+            border: 1px solid rgba(0, 243, 255, 0.4);
+            color: var(--primary-cyan);
+            font-size: 0.78rem;
+            font-weight: 700;
+            padding: 4px 14px;
+            border-radius: 999px;
+            letter-spacing: 0.08em;
+            margin-bottom: 12px;
+        }
+
+        .game-title {
+            font-family: 'Orbitron', 'Noto Sans TC', sans-serif;
+            font-size: 2rem;
+            font-weight: 900;
+            background: linear-gradient(90deg, #ffffff, #00f3ff, #3b82f6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+            line-height: 1.25;
+        }
+
+        .game-subtitle {
+            color: #94a3b8;
+            font-size: 0.95rem;
+            margin-bottom: 22px;
+            line-height: 1.6;
+        }
+
+        .rules-box {
+            background: rgba(30, 41, 59, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 16px;
+            padding: 16px;
+            text-align: left;
+            margin-bottom: 22px;
+            font-size: 0.88rem;
+            color: #e2e8f0;
+        }
+
+        .rules-box ul {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .rules-box li {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            line-height: 1.5;
+        }
+
+        .rule-highlight {
+            color: #fbbf24;
+            font-weight: 700;
+        }
+
+        .rule-danger {
+            color: #f87171;
+            font-weight: 700;
+        }
+
+        /* 難度選擇按鈕群 */
+        .difficulty-selector {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 24px;
+        }
+
+        .diff-btn {
+            background: rgba(30, 41, 59, 0.7);
+            border: 2px solid rgba(148, 163, 184, 0.25);
+            color: #cbd5e1;
+            padding: 10px 8px;
+            border-radius: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-family: 'Noto Sans TC', sans-serif;
+        }
+
+        .diff-btn .diff-name {
+            display: block;
+            font-weight: 800;
+            font-size: 0.95rem;
+            margin-bottom: 2px;
+        }
+
+        .diff-btn .diff-desc {
+            display: block;
+            font-size: 0.72rem;
+            color: #94a3b8;
+        }
+
+        .diff-btn:hover {
+            border-color: rgba(0, 243, 255, 0.5);
+            background: rgba(30, 41, 59, 0.95);
+        }
+
+        .diff-btn.selected {
+            background: rgba(0, 243, 255, 0.16);
+            border-color: var(--primary-cyan);
+            color: #ffffff;
+            box-shadow: 0 0 18px rgba(0, 243, 255, 0.25);
+        }
+
+        .diff-btn.selected .diff-desc {
+            color: #bae6fd;
+        }
+
+        /* 主行動按鈕 (開始/再玩一次) */
+        .primary-btn {
+            width: 100%;
+            padding: 15px 24px;
+            border: none;
+            border-radius: 16px;
+            background: linear-gradient(135deg, #06b6d4 0%, #2563eb 100%);
+            color: #ffffff;
+            font-family: 'Noto Sans TC', sans-serif;
+            font-size: 1.12rem;
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            cursor: pointer;
+            box-shadow: 0 8px 25px rgba(6, 182, 212, 0.45);
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 30px rgba(6, 182, 212, 0.65);
+            filter: brightness(1.08);
+        }
+
+        .primary-btn:active {
+            transform: translateY(1px);
+        }
+
+        .key-hint {
+            margin-top: 12px;
+            font-size: 0.78rem;
+            color: #64748b;
+        }
+
+        .kbd {
+            background: #1e293b;
+            border: 1px solid #475569;
+            border-radius: 5px;
+            padding: 2px 6px;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.75rem;
+            color: #e2e8f0;
+        }
+
+        /* 結束畫面數據網格 */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .stat-item {
+            background: rgba(30, 41, 59, 0.6);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 14px;
+            padding: 12px;
+        }
+
+        .stat-item .stat-title {
+            font-size: 0.78rem;
+            color: #94a3b8;
+            margin-bottom: 4px;
+        }
+
+        .stat-item .stat-num {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.45rem;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .stat-item.highlight .stat-num {
+            color: var(--primary-cyan);
+        }
+
+        .stat-item.gold .stat-num {
+            color: var(--accent-amber);
+        }
+
+        /* 手機/平板虛擬鍵盤提示輸入框 (僅觸控裝置點擊底部時可喚起) */
+        #mobileInputTrigger {
+            position: fixed;
+            bottom: 14px;
+            right: 16px;
+            z-index: 12;
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            color: #94a3b8;
+            padding: 8px 14px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            cursor: pointer;
+            display: none;
+        }
+
+        #hiddenMobileInput {
+            position: fixed;
+            opacity: 0;
+            pointer-events: none;
+            top: -100px;
+        }
+
+        @media (max-width: 640px) {
+            #hud {
+                padding: 10px 12px;
+                gap: 8px;
+            }
+            .hud-card {
+                padding: 6px 10px;
+            }
+            .hud-value {
+                font-size: 1.05rem;
+            }
+            .mistake-panel {
+                padding: 6px 10px;
+                gap: 8px;
+            }
+            .shield-icon {
+                width: 18px;
+                height: 18px;
+            }
+            .game-title {
+                font-size: 1.55rem;
+            }
+            #mobileInputTrigger {
+                display: block;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 遊戲主畫布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 失誤紅色邊框警示閃爍層 -->
+    <div id="damageOverlay"></div>
+
+    <!-- 遊戲上方 HUD 狀態欄 -->
+    <header id="hud">
+        <div class="hud-group">
+            <div class="hud-card">
+                <span class="hud-label">目前分數 SCORE</span>
+                <span class="hud-value" id="scoreDisplay">0</span>
+            </div>
+            <div class="hud-card">
+                <span class="hud-label">連擊 COMBO</span>
+                <span class="hud-value combo" id="comboDisplay">0</span>
+            </div>
+            <div class="hud-card" style="display: none;" id="highScoreCard">
+                <span class="hud-label">最高紀錄 BEST</span>
+                <span class="hud-value" id="hudBestDisplay" style="color: #a78bfa;">0</span>
+            </div>
+        </div>
+
+        <div class="hud-group">
+            <!-- 失誤容錯與護盾指示器 -->
+            <div class="mistake-panel" title="共有 3 次失誤容錯機會，失誤超過 3 次（第 4 次失誤）遊戲結束">
+                <div class="shields-container" id="shieldsContainer">
+                    <!-- 3 顆防禦護盾圖示 -->
+                    <svg class="shield-icon active" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+                    </svg>
+                    <svg class="shield-icon active" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+                    </svg>
+                    <svg class="shield-icon active" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+                    </svg>
+                </div>
+                <div class="mistake-text-box">
+                    <span class="mistake-count" id="mistakeCountDisplay">失誤：0 / 3</span>
+                    <span class="mistake-sub" id="mistakeSubDisplay">剩餘容錯：3 次（超過 3 次結束）</span>
+                </div>
+            </div>
+
+            <!-- 音效開關按鈕 -->
+            <button class="icon-btn" id="soundToggleBtn" title="切換音效">
+                <svg id="soundOnIcon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+                <svg id="soundOffIcon" style="display:none;" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="23" y1="9" x2="17" y2="15"></line>
+                    <line x1="17" y1="9" x2="23" y2="15"></line>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- 行動裝置喚起鍵盤按鈕 -->
+    <button id="mobileInputTrigger">⌨️ 開啟虛擬鍵盤</button>
+    <input type="text" id="hiddenMobileInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+
+    <!-- 開始畫面視窗 -->
+    <div class="modal-backdrop" id="startModal">
+        <div class="modal-card">
+            <div class="game-badge">PLANETARY TYPING DEFENSE</div>
+            <h1 class="game-title">星際打字防禦戰</h1>
+            <p class="game-subtitle">隕石群正在逼近地球防禦線！迅速輸入對應英文字母，啟動雷射大砲擊碎隕石！</p>
+
+            <div class="rules-box">
+                <ul>
+                    <li>🎯 <strong>精準打擊：</strong>按下鍵盤對應字母 <span class="rule-highlight">(A - Z)</span>，大砲將自動鎖定最接近地面的目標並發射雷射。</li>
+                    <li>⚡ <strong>連擊加分：</strong>連續命中可累積 Combo，獲得額外分數加成！</li>
+                    <li>🛡️ <strong>失誤規則：</strong>按錯字母或讓隕石撞擊地面皆算 1 次失誤。共有 <span class="rule-highlight">3 次失誤容錯機會</span>，<span class="rule-danger">失誤超過 3 次（第 4 次失誤）遊戲即結束！</span></li>
+                </ul>
+            </div>
+
+            <!-- 難度選擇 -->
+            <div class="difficulty-selector" id="difficultyGroup">
+                <button class="diff-btn" data-diff="easy">
+                    <span class="diff-name">🌱 新手巡邏</span>
+                    <span class="diff-desc">速度較慢 · 適合暖身</span>
+                </button>
+                <button class="diff-btn selected" data-diff="normal">
+                    <span class="diff-name">🚀 標準防禦</span>
+                    <span class="diff-desc">節奏適中 · 經典體驗</span>
+                </button>
+                <button class="diff-btn" data-diff="hard">
+                    <span class="diff-name">🔥 極限隕石雨</span>
+                    <span class="diff-desc">高速密集 · 高手挑戰</span>
+                </button>
+            </div>
+
+            <button class="primary-btn" id="startBtn">
+                <span>立即啟動防禦系統</span>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+            </button>
+            <div class="key-hint">提示：直接按鍵盤 <span class="kbd">Enter</span> 鍵亦可快速開始</div>
+        </div>
+    </div>
+
+    <!-- 遊戲結束畫面視窗 -->
+    <div class="modal-backdrop hidden" id="gameOverModal">
+        <div class="modal-card">
+            <div class="game-badge" style="border-color: rgba(239, 68, 68, 0.5); color: #f87171; background: rgba(239, 68, 68, 0.12);">DEFENSE BREACHED</div>
+            <h2 class="game-title" style="background: linear-gradient(90deg, #ffffff, #f87171, #f59e0b); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">防禦線失守 · 遊戲結束</h2>
+            <p class="game-subtitle" id="gameOverReason">失誤已超過 3 次上限，基地護盾全面瓦解！</p>
+
+            <div class="stats-grid">
+                <div class="stat-item highlight">
+                    <div class="stat-title">最終得分 SCORE</div>
+                    <div class="stat-num" id="finalScore">0</div>
+                </div>
+                <div class="stat-item gold">
+                    <div class="stat-title">歷史最高 BEST</div>
+                    <div class="stat-num" id="finalBestScore">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-title">擊碎隕石數</div>
+                    <div class="stat-num" id="finalDestroyed">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-title">打字準確率</div>
+                    <div class="stat-num" id="finalAccuracy">100%</div>
+                </div>
+            </div>
+
+            <button class="primary-btn" id="restartBtn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                <span>再玩一次</span>
+            </button>
+            <div class="key-hint">按鍵盤 <span class="kbd">Enter</span> 或 <span class="kbd">Space</span> 重新挑戰</div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 星際打字防禦戰 (Star Typing Defense) - 核心遊戲引擎
+         * ============================================================================
+         */
+
+        // 1. Web Audio API 合成音效系統 (無需外部音檔)
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                return this.enabled;
+            }
+
+            // 雷射發射音效
+            playLaser() {
+                if (!this.enabled) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(920, now);
+                osc.frequency.exponentialRampToValueAtTime(180, now + 0.14);
+
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+
+            // 隕石爆炸音效
+            playExplosion() {
+                if (!this.enabled) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.28;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.08));
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(650, now);
+                filter.frequency.exponentialRampToValueAtTime(80, now + 0.28);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+
+            // 失誤警報音效
+            playMistake() {
+                if (!this.enabled) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.setValueAtTime(125, now + 0.11);
+
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.linearRampToValueAtTime(0.001, now + 0.26);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.27);
+            }
+
+            // 遊戲結束音效
+            playGameOver() {
+                if (!this.enabled) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const notes = [320, 270, 220, 150];
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+                    gain.gain.setValueAtTime(0.22, now + idx * 0.16);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.22);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.16);
+                    osc.stop(now + idx * 0.16 + 0.24);
+                });
+            }
+        }
+
+        // 2. 遊戲主要變數與狀態管理
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const sound = new SoundEngine();
+
+        const DIFFICULTY_CONFIG = {
+            easy: {
+                baseSpeed: 58,
+                speedScale: 1.6,
+                spawnInterval: 2100,
+                minSpawnInterval: 950,
+                maxMeteors: 6
+            },
+            normal: {
+                baseSpeed: 85,
+                speedScale: 2.3,
+                spawnInterval: 1650,
+                minSpawnInterval: 680,
+                maxMeteors: 9
+            },
+            hard: {
+                baseSpeed: 120,
+                speedScale: 3.1,
+                spawnInterval: 1250,
+                minSpawnInterval: 480,
+                maxMeteors: 12
+            }
+        };
+
+        const MAX_ALLOWED_MISTAKES = 3; // 擁有 3 次失誤機會，超過 3 次（第 4 次失誤）遊戲結束
+        const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        const STORAGE_KEY = 'star_typing_defense_best_v1';
+
+        let gameState = 'START'; // 'START' | 'PLAYING' | 'GAMEOVER'
+        let selectedDifficulty = 'normal';
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let groundY = height - 88;
+
+        // 遊戲數值
+        let score = 0;
+        let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+        let combo = 0;
+        let mistakes = 0;
+        let destroyedCount = 0;
+        let totalKeystrokes = 0;
+        let correctKeystrokes = 0;
+
+        // 遊戲物件陣列
+        let stars = [];
+        let meteors = [];
+        let lasers = [];
+        let particles = [];
+        let floatingTexts = [];
+
+        // 時間與震動控制
+        let lastTime = 0;
+        let spawnTimer = 0;
+        let shakeTime = 0;
+        let shakeIntensity = 0;
+
+        // 砲台狀態
+        const cannon = {
+            x: width / 2,
+            y: groundY,
+            angle: -Math.PI / 2, // 預設朝正上方
+            recoil: 0
+        };
+
+        // 3. DOM 元素參照
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const comboDisplay = document.getElementById('comboDisplay');
+        const hudBestDisplay = document.getElementById('hudBestDisplay');
+        const highScoreCard = document.getElementById('highScoreCard');
+        const mistakeCountDisplay = document.getElementById('mistakeCountDisplay');
+        const mistakeSubDisplay = document.getElementById('mistakeSubDisplay');
+        const shieldsContainer = document.getElementById('shieldsContainer');
+        const damageOverlay = document.getElementById('damageOverlay');
+
+        const startModal = document.getElementById('startModal');
+        const gameOverModal = document.getElementById('gameOverModal');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const soundToggleBtn = document.getElementById('soundToggleBtn');
+        const soundOnIcon = document.getElementById('soundOnIcon');
+        const soundOffIcon = document.getElementById('soundOffIcon');
+        const difficultyButtons = document.querySelectorAll('.diff-btn');
+
+        // 行動裝置鍵盤支援
+        const mobileInputTrigger = document.getElementById('mobileInputTrigger');
+        const hiddenMobileInput = document.getElementById('hiddenMobileInput');
+
+        // 4. 畫面尺寸調整與背景星空初始化
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+
+            groundY = height - 86;
+            cannon.x = width / 2;
+            cannon.y = groundY;
+
+            initStars();
+        }
+
+        function initStars() {
+            stars = [];
+            const starCount = Math.floor((width * height) / 7500);
+            for (let i = 0; i < starCount; i++) {
+                stars.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    radius: Math.random() * 1.8 + 0.4,
+                    alpha: Math.random() * 0.8 + 0.2,
+                    twinkleSpeed: Math.random() * 2 + 0.8,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        if (bestScore > 0) {
+            highScoreCard.style.display = 'flex';
+            hudBestDisplay.textContent = bestScore;
+        }
+
+        // 5. UI 狀態更新函式
+        function updateHUD() {
+            scoreDisplay.textContent = score;
+            comboDisplay.textContent = combo;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem(STORAGE_KEY, bestScore.toString());
+            }
+            if (bestScore > 0) {
+                highScoreCard.style.display = 'flex';
+                hudBestDisplay.textContent = bestScore;
+            }
+
+            // 更新失誤次數與護盾圖示
+            mistakeCountDisplay.textContent = `失誤：${mistakes} / ${MAX_ALLOWED_MISTAKES}`;
+            const remaining = Math.max(0, MAX_ALLOWED_MISTAKES - mistakes);
+            if (mistakes < MAX_ALLOWED_MISTAKES) {
+                mistakeSubDisplay.textContent = `剩餘容錯：${remaining} 次（超過 3 次結束）`;
+                mistakeSubDisplay.style.color = '#cbd5e1';
+            } else if (mistakes === MAX_ALLOWED_MISTAKES) {
+                mistakeSubDisplay.textContent = `⚠️ 警告：容錯已耗盡！下次失誤即結束`;
+                mistakeSubDisplay.style.color = '#fbbf24';
+            } else {
+                mistakeSubDisplay.textContent = `💥 失誤已超過 3 次！`;
+                mistakeSubDisplay.style.color = '#f87171';
+            }
+
+            const shieldIcons = shieldsContainer.querySelectorAll('.shield-icon');
+            shieldIcons.forEach((icon, index) => {
+                // index 0, 1, 2 對應第 1, 2, 3 次失誤消耗的護盾
+                if (index < (MAX_ALLOWED_MISTAKES - mistakes)) {
+                    icon.classList.add('active');
+                    icon.classList.remove('lost');
+                } else {
+                    icon.classList.remove('active');
+                    icon.classList.add('lost');
+                }
+            });
+        }
+
+        function triggerDamageEffect() {
+            damageOverlay.classList.add('flash');
+            setTimeout(() => {
+                damageOverlay.classList.remove('flash');
+            }, 220);
+            shakeTime = 0.25;
+            shakeIntensity = 9;
+        }
+
+        // 6. 隕石生成與物件建立
+        function createMeteorPolygon(radius) {
+            const vertices = [];
+            const sides = 10;
+            for (let i = 0; i < sides; i++) {
+                const angle = (i / sides) * Math.PI * 2;
+                const r = radius * (0.82 + Math.random() * 0.28);
+                vertices.push({
+                    x: Math.cos(angle) * r,
+                    y: Math.sin(angle) * r
+                });
+            }
+            return vertices;
+        }
+
+        function spawnMeteor() {
+            const cfg = DIFFICULTY_CONFIG[selectedDifficulty];
+            if (meteors.length >= cfg.maxMeteors) return;
+
+            // 挑選字母（盡量避免畫面上同時有太多重複字母，增加打字樂趣）
+            const activeLetters = new Set(meteors.map(m => m.letter));
+            let available = ALPHABET.split('').filter(ch => !activeLetters.has(ch));
+            if (available.length === 0) available = ALPHABET.split('');
+            const letter = available[Math.floor(Math.random() * available.length)];
+
+            const radius = Math.max(24, Math.min(32, width * 0.025));
+            const margin = radius + 24;
+            const x = margin + Math.random() * (width - margin * 2);
+            const y = -radius - 10;
+
+            // 隨分數增加速度
+            const levelBonus = Math.floor(score / 100) * cfg.speedScale;
+            const speed = (cfg.baseSpeed + levelBonus) * (0.9 + Math.random() * 0.25);
+
+            meteors.push({
+                id: Math.random(),
+                letter,
+                x,
+                y,
+                radius,
+                speed,
+                rotation: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 1.6,
+                vertices: createMeteorPolygon(radius),
+                hue: 15 + Math.random() * 25 // 橘紅熔岩色系
+            });
+        }
+
+        function createExplosion(x, y, color = '#ff7b00', count = 24) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 50 + Math.random() * 220;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: 2 + Math.random() * 4.5,
+                    color: i % 3 === 0 ? '#00f3ff' : (i % 2 === 0 ? color : '#fde047'),
+                    life: 1.0,
+                    decay: 1.5 + Math.random() * 1.2
+                });
+            }
+        }
+
+        function addFloatingText(x, y, text, color = '#00f3ff') {
+            floatingTexts.push({
+                x,
+                y,
+                text,
+                color,
+                life: 1.0
+            });
+        }
+
+        // 7. 遊戲流程控制 (開始 / 失誤處理 / 結束)
+        function startGame() {
+            sound.init();
+            gameState = 'PLAYING';
+            score = 0;
+            combo = 0;
+            mistakes = 0;
+            destroyedCount = 0;
+            totalKeystrokes = 0;
+            correctKeystrokes = 0;
+
+            meteors = [];
+            lasers = [];
+            particles = [];
+            floatingTexts = [];
+            spawnTimer = 0;
+            cannon.angle = -Math.PI / 2;
+            cannon.recoil = 0;
+
+            updateHUD();
+            startModal.classList.add('hidden');
+            gameOverModal.classList.add('hidden');
+
+            // 開局立即生成兩顆隕石
+            spawnMeteor();
+            setTimeout(() => {
+                if (gameState === 'PLAYING') spawnMeteor();
+            }, 600);
+        }
+
+        function registerMistake(reasonText, x = cannon.x, y = groundY - 30) {
+            if (gameState !== 'PLAYING') return;
+
+            mistakes++;
+            combo = 0;
+            sound.playMistake();
+            triggerDamageEffect();
+            updateHUD();
+
+            addFloatingText(x, y, reasonText, '#ef4444');
+
+            // 核心規則：有三次失誤機會，失誤超過三次（即 mistakes > 3，第 4 次失誤）遊戲結束
+            if (mistakes > MAX_ALLOWED_MISTAKES) {
+                endGame();
+            }
+        }
+
+        function endGame() {
+            gameState = 'GAMEOVER';
+            sound.playGameOver();
+
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem(STORAGE_KEY, bestScore.toString());
+            }
+
+            const accuracy = totalKeystrokes > 0
+                ? Math.round((correctKeystrokes / totalKeystrokes) * 100)
+                : 100;
+
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('finalBestScore').textContent = bestScore;
+            document.getElementById('finalDestroyed').textContent = destroyedCount;
+            document.getElementById('finalAccuracy').textContent = `${accuracy}%`;
+
+            setTimeout(() => {
+                gameOverModal.classList.remove('hidden');
+            }, 350);
+        }
+
+        // 8. 鍵盤輸入與射擊邏輯
+        function handleLetterInput(rawKey) {
+            if (gameState !== 'PLAYING') return;
+
+            const key = rawKey.toUpperCase();
+            if (!/^[A-Z]$/.test(key)) return;
+
+            totalKeystrokes++;
+
+            // 尋找畫面上所有符合該字母的隕石
+            const matchingMeteors = meteors.filter(m => m.letter === key);
+
+            if (matchingMeteors.length > 0) {
+                // 優先鎖定 Y 座標最大（距離地面最近、最危險）的隕石
+                matchingMeteors.sort((a, b) => b.y - a.y);
+                const target = matchingMeteors[0];
+
+                // 計算砲台指向目標的角度
+                const dx = target.x - cannon.x;
+                const dy = target.y - cannon.y;
+                cannon.angle = Math.atan2(dy, dx);
+                cannon.recoil = 12;
+
+                // 計算砲口發射座標
+                const barrelLength = 46;
+                const muzzleX = cannon.x + Math.cos(cannon.angle) * barrelLength;
+                const muzzleY = cannon.y + Math.sin(cannon.angle) * barrelLength;
+
+                // 新增雷射光束視覺效果
+                lasers.push({
+                    startX: muzzleX,
+                    startY: muzzleY,
+                    endX: target.x,
+                    endY: target.y,
+                    life: 1.0
+                });
+
+                // 移除被擊碎的隕石並產生爆炸
+                meteors = meteors.filter(m => m.id !== target.id);
+                createExplosion(target.x, target.y, '#ff6b00', 26);
+
+                sound.playLaser();
+                sound.playExplosion();
+
+                // 計分與連擊邏輯
+                correctKeystrokes++;
+                combo++;
+                destroyedCount++;
+                const comboBonus = Math.min(20, Math.floor(combo / 5) * 2);
+                const earned = 10 + comboBonus;
+                score += earned;
+
+                shakeTime = 0.08;
+                shakeIntensity = 3.5;
+
+                const popupLabel = combo >= 5 ? `+${earned} (${combo}連擊!)` : `+${earned}`;
+                addFloatingText(target.x, target.y - 12, popupLabel, '#00f3ff');
+
+                updateHUD();
+            } else {
+                // 按錯鍵（畫面上沒有該英文字母的隕石） -> 算 1 次失誤
+                registerMistake(`按錯字母 [${key}]！`, cannon.x, cannon.y - 65);
+            }
+        }
+
+        // 監聽實體鍵盤事件
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return; // 防止長按連續誤判
+
+            if (gameState === 'START') {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    startGame();
+                }
+                return;
+            }
+
+            if (gameState === 'GAMEOVER') {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    startGame();
+                }
+                return;
+            }
+
+            if (gameState === 'PLAYING') {
+                if (/^[a-zA-Z]$/.test(e.key)) {
+                    e.preventDefault();
+                    handleLetterInput(e.key);
+                }
+            }
+        });
+
+        // 行動裝置虛擬鍵盤輸入支援
+        mobileInputTrigger.addEventListener('click', () => {
+            hiddenMobileInput.focus();
+        });
+
+        hiddenMobileInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            if (val && val.length > 0) {
+                const lastChar = val[val.length - 1];
+                handleLetterInput(lastChar);
+            }
+            e.target.value = '';
+        });
+
+        // 9. UI 按鈕互動綁定
+        difficultyButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                difficultyButtons.forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                selectedDifficulty = btn.dataset.diff;
+            });
+        });
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        soundToggleBtn.addEventListener('click', () => {
+            const isOn = sound.toggle();
+            soundOnIcon.style.display = isOn ? 'block' : 'none';
+            soundOffIcon.style.display = isOn ? 'none' : 'block';
+        });
+
+        // 10. 遊戲主更新迴圈 (Update)
+        function update(dt, timestamp) {
+            // 星空閃爍更新
+            stars.forEach(star => {
+                star.phase += star.twinkleSpeed * dt;
+            });
+
+            // 螢幕震動衰減
+            if (shakeTime > 0) {
+                shakeTime = Math.max(0, shakeTime - dt);
+            }
+
+            // 砲台後座力恢復
+            if (cannon.recoil > 0) {
+                cannon.recoil = Math.max(0, cannon.recoil - 65 * dt);
+            }
+
+            // 更新粒子效果
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 120 * dt; // 微弱重力
+                p.life -= p.decay * dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // 更新雷射光束殘影
+            for (let i = lasers.length - 1; i >= 0; i--) {
+                lasers[i].life -= 6.5 * dt;
+                if (lasers[i].life <= 0) lasers.splice(i, 1);
+            }
+
+            // 更新飄浮得分/警告文字
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 42 * dt;
+                ft.life -= 1.15 * dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            if (gameState !== 'PLAYING') return;
+
+            // 動態計算隕石生成間隔
+            const cfg = DIFFICULTY_CONFIG[selectedDifficulty];
+            const currentInterval = Math.max(
+                cfg.minSpawnInterval,
+                cfg.spawnInterval - Math.floor(score / 80) * 55
+            );
+
+            spawnTimer += dt * 1000;
+            if (spawnTimer >= currentInterval) {
+                spawnMeteor();
+                spawnTimer = 0;
+            }
+
+            // 更新所有隕石位置與撞地判定
+            for (let i = meteors.length - 1; i >= 0; i--) {
+                const m = meteors[i];
+                m.y += m.speed * dt;
+                m.rotation += m.rotSpeed * dt;
+
+                // 檢查是否撞擊地面防禦線
+                if (m.y + m.radius >= groundY) {
+                    const hitX = m.x;
+                    const hitLetter = m.letter;
+                    meteors.splice(i, 1);
+                    createExplosion(hitX, groundY, '#ef4444', 30);
+                    registerMistake(`隕石 [${hitLetter}] 撞擊地面！`, hitX, groundY - 25);
+                    if (gameState === 'GAMEOVER') break;
+                }
+            }
+        }
+
+        // 11. 畫面渲染迴圈 (Render)
+        function drawBackground() {
+            // 深空漸層背景
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+            bgGrad.addColorStop(0, '#040711');
+            bgGrad.addColorStop(0.65, '#0a1128');
+            bgGrad.addColorStop(1, '#111d3a');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // 繪製閃爍星辰
+            stars.forEach(star => {
+                const alpha = star.alpha * (0.65 + 0.35 * Math.sin(star.phase));
+                ctx.fillStyle = `rgba(226, 232, 240, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawGroundAndBase() {
+            // 能量防禦線光暈
+            ctx.save();
+            const lineGrad = ctx.createLinearGradient(0, groundY, width, groundY);
+            lineGrad.addColorStop(0, 'rgba(0, 243, 255, 0.1)');
+            lineGrad.addColorStop(0.5, 'rgba(0, 243, 255, 0.85)');
+            lineGrad.addColorStop(1, 'rgba(0, 243, 255, 0.1)');
+
+            ctx.strokeStyle = lineGrad;
+            ctx.lineWidth = 3;
+            ctx.shadowColor = '#00f3ff';
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(width, groundY);
+            ctx.stroke();
+            ctx.restore();
+
+            // 星球地表裝甲層
+            const groundGrad = ctx.createLinearGradient(0, groundY, 0, height);
+            groundGrad.addColorStop(0, '#0f172a');
+            groundGrad.addColorStop(1, '#020617');
+            ctx.fillStyle = groundGrad;
+            ctx.fillRect(0, groundY, width, height - groundY);
+
+            // 繪製防禦大砲 (砲管 + 底座)
+            ctx.save();
+            ctx.translate(cannon.x, cannon.y);
+
+            // 旋轉砲管
+            ctx.save();
+            ctx.rotate(cannon.angle);
+            const recoilOffset = -cannon.recoil;
+
+            // 砲管主體
+            ctx.fillStyle = '#38bdf8';
+            ctx.shadowColor = '#00f3ff';
+            ctx.shadowBlur = 14;
+            ctx.beginPath();
+            ctx.roundRect(10 + recoilOffset, -8, 38, 16, 4);
+            ctx.fill();
+
+            // 砲管能量核心條
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(16 + recoilOffset, -2.5, 26, 5);
+            ctx.restore();
+
+            // 半圓形裝甲砲塔底座
+            ctx.beginPath();
+            ctx.arc(0, 4, 28, Math.PI, 0);
+            ctx.fillStyle = '#1e293b';
+            ctx.strokeStyle = '#00f3ff';
+            ctx.lineWidth = 2.5;
+            ctx.fill();
+            ctx.stroke();
+
+            // 砲塔中央核心燈
+            ctx.beginPath();
+            ctx.arc(0, -4, 8, 0, Math.PI * 2);
+            ctx.fillStyle = '#00f3ff';
+            ctx.shadowColor = '#00f3ff';
+            ctx.shadowBlur = 10;
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawMeteors() {
+            // 找出每個字母最靠近地面的隕石，給予微弱鎖定提示框
+            const lowestByLetter = {};
+            meteors.forEach(m => {
+                if (!lowestByLetter[m.letter] || m.y > lowestByLetter[m.letter].y) {
+                    lowestByLetter[m.letter] = m;
+                }
+            });
+
+            meteors.forEach(m => {
+                const isPrimaryTarget = lowestByLetter[m.letter]?.id === m.id;
+
+                ctx.save();
+                ctx.translate(m.x, m.y);
+
+                // 燃燒尾焰效果
+                const flameGrad = ctx.createLinearGradient(0, -m.radius * 2.4, 0, m.radius * 0.5);
+                flameGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+                flameGrad.addColorStop(0.6, 'rgba(249, 115, 22, 0.45)');
+                flameGrad.addColorStop(1, 'rgba(253, 224, 71, 0.85)');
+                ctx.fillStyle = flameGrad;
+                ctx.beginPath();
+                ctx.moveTo(-m.radius * 0.85, 0);
+                ctx.lineTo(0, -m.radius * 2.5);
+                ctx.lineTo(m.radius * 0.85, 0);
+                ctx.closePath();
+                ctx.fill();
+
+                // 旋轉岩石本體
+                ctx.save();
+                ctx.rotate(m.rotation);
+                ctx.beginPath();
+                m.vertices.forEach((v, idx) => {
+                    if (idx === 0) ctx.moveTo(v.x, v.y);
+                    else ctx.lineTo(v.x, v.y);
+                });
+                ctx.closePath();
+
+                const rockGrad = ctx.createRadialGradient(-6, -6, 4, 0, 0, m.radius);
+                rockGrad.addColorStop(0, '#475569');
+                rockGrad.addColorStop(0.7, '#1e293b');
+                rockGrad.addColorStop(1, '#0f172a');
+                ctx.fillStyle = rockGrad;
+                ctx.fill();
+
+                ctx.lineWidth = isPrimaryTarget ? 2.8 : 1.8;
+                ctx.strokeStyle = isPrimaryTarget ? '#fbbf24' : '#f97316';
+                ctx.shadowColor = isPrimaryTarget ? '#fbbf24' : '#ea580c';
+                ctx.shadowBlur = isPrimaryTarget ? 14 : 8;
+                ctx.stroke();
+                ctx.restore();
+
+                // 隕石中央英文字母徽章背景 (確保高對比清晰易讀)
+                ctx.beginPath();
+                ctx.arc(0, 0, m.radius * 0.68, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(6, 9, 19, 0.85)';
+                ctx.fill();
+
+                // 繪製英文字母
+                ctx.font = `900 ${Math.round(m.radius * 0.95)}px 'Orbitron', sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = isPrimaryTarget ? '#fde047' : '#ffffff';
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+                ctx.shadowBlur = 4;
+                ctx.fillText(m.letter, 0, 2);
+
+                ctx.restore();
+            });
+        }
+
+        function drawLasersAndEffects() {
+            // 繪製雷射光束
+            lasers.forEach(l => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, l.life);
+                ctx.strokeStyle = '#00f3ff';
+                ctx.lineWidth = 6 * l.life;
+                ctx.lineCap = 'round';
+                ctx.shadowColor = '#00f3ff';
+                ctx.shadowBlur = 18;
+                ctx.beginPath();
+                ctx.moveTo(l.startX, l.startY);
+                ctx.lineTo(l.endX, l.endY);
+                ctx.stroke();
+
+                // 白色高光內芯
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2.2 * l.life;
+                ctx.beginPath();
+                ctx.moveTo(l.startX, l.startY);
+                ctx.lineTo(l.endX, l.endY);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // 繪製爆炸碎片粒子
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.shadowColor = p.color;
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 繪製得分與警告飄浮文字
+            floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.font = "900 18px 'Noto Sans TC', 'Orbitron', sans-serif";
+                ctx.textAlign = 'center';
+                ctx.fillStyle = ft.color;
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+                ctx.shadowBlur = 6;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+        }
+
+        function render() {
+            ctx.save();
+
+            // 套用螢幕微震動偏移
+            if (shakeTime > 0) {
+                const dx = (Math.random() - 0.5) * shakeIntensity * 2;
+                const dy = (Math.random() - 0.5) * shakeIntensity * 2;
+                ctx.translate(dx, dy);
+            }
+
+            drawBackground();
+            drawMeteors();
+            drawGroundAndBase();
+            drawLasersAndEffects();
+
+            ctx.restore();
+        }
+
+        // 12. 啟動動畫主迴圈
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000); // 限制最大 dt 避免切換分頁暴衝
+            lastTime = timestamp;
+
+            update(dt, timestamp);
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            updateHUD();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
